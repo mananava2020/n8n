@@ -63,8 +63,15 @@ export { passwordSchema } from './schemas/password.schema';
 export {
 	credentialResolverSchema,
 	credentialResolversSchema,
+	credentialResolverTypeSchema,
+	credentialResolverTypesSchema,
 	type CredentialResolver,
+	type CredentialResolverType,
 } from './schemas/credential-resolver.schema';
+export {
+	WORKFLOW_VERSION_NAME_MAX_LENGTH,
+	WORKFLOW_VERSION_DESCRIPTION_MAX_LENGTH,
+} from './schemas/workflow-version.schema';
 
 export type {
 	ProjectType,

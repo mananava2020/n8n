@@ -202,8 +202,7 @@ export async function createWorkflowWithHistory(
 	const workflow = await createWorkflow(attributes, userOrProject);
 
 	// Create workflow history for the initial version
-	const user = userOrProject instanceof User ? userOrProject : undefined;
-	await createWorkflowHistory(workflow, user, withPublishHistory);
+	await createWorkflowHistory(workflow, userOrProject, withPublishHistory);
 
 	return workflow;
 }
@@ -248,12 +247,19 @@ export async function createWorkflowHistory(
 	withPublishHistory?: Partial<WorkflowPublishHistory>,
 	overrides: Partial<WorkflowHistory> = {},
 ): Promise<void> {
+	const authors =
+		userOrProject instanceof User
+			? userOrProject.firstName && userOrProject.lastName
+				? `${userOrProject.firstName} ${userOrProject.lastName}`
+				: 'Test User'
+			: 'Test User';
+
 	await Container.get(WorkflowHistoryRepository).insert({
 		workflowId: workflow.id,
 		versionId: workflow.versionId,
 		nodes: workflow.nodes,
 		connections: workflow.connections,
-		authors: userOrProject instanceof User ? userOrProject.email : 'test@example.com',
+		authors,
 		...overrides,
 	});
 
@@ -303,5 +309,15 @@ export async function createActiveWorkflow(
 	await setActiveVersion(workflow.id, workflow.versionId);
 
 	workflow.activeVersionId = workflow.versionId;
+
+	if (userOrProject instanceof User) {
+		await Container.get(WorkflowPublishHistoryRepository).save({
+			workflowId: workflow.id,
+			versionId: workflow.versionId,
+			event: 'activated',
+			userId: userOrProject.id,
+		});
+	}
+
 	return workflow;
 }
