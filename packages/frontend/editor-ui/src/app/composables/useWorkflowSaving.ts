@@ -27,8 +27,9 @@ import { useTemplatesStore } from '@/features/workflows/templates/templates.stor
 import { useFocusPanelStore } from '@/app/stores/focusPanel.store';
 import { injectWorkflowState, type WorkflowState } from '@/app/composables/useWorkflowState';
 import { getResourcePermissions } from '@n8n/permissions';
-import { useDebounceFn } from '@vueuse/core';
 import { useBuilderStore } from '@/features/ai/assistant/builder.store';
+import { useCollaborationStore } from '@/features/collaboration/collaboration/collaboration.store';
+import { useDebounceFn } from '@vueuse/core';
 
 export function useWorkflowSaving({
 	router,
@@ -51,6 +52,8 @@ export function useWorkflowSaving({
 	const nodeHelpers = useNodeHelpers();
 	const templatesStore = useTemplatesStore();
 	const builderStore = useBuilderStore();
+	const collaborationStore = useCollaborationStore();
+
 	const { getWorkflowDataToSave, checkConflictingWebhooks, getWorkflowProjectRole } =
 		useWorkflowHelpers();
 
