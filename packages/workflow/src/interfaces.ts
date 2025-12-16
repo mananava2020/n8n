@@ -61,7 +61,8 @@ export interface IBinaryData {
 	fileName?: string;
 	directory?: string;
 	fileExtension?: string;
-	fileSize?: string; // TODO: change this to number and store the actual value
+	fileSize?: string;
+	bytes?: number;
 	id?: string;
 }
 
@@ -927,6 +928,7 @@ export interface FunctionsBase {
 	getExecutionId(): string;
 	getNode(): INode;
 	getWorkflow(): IWorkflowMetadata;
+	getWorkflowSettings(): IWorkflowSettings;
 	getWorkflowStaticData(type: string): IDataObject;
 	getTimezone(): string;
 	getRestApiUrl(): string;
@@ -2318,7 +2320,7 @@ export interface IWorkflowDataProxyData {
 	$data: any;
 	$env: any;
 	$evaluateExpression: (expression: string, itemIndex?: number) => NodeParameterValueType;
-	$item: (itemIndex: number, runIndex?: number) => IWorkflowDataProxyData;
+	$item: IDataObject | ((itemIndex: number, runIndex?: number) => IWorkflowDataProxyData);
 	$items: (nodeName?: string, outputIndex?: number, runIndex?: number) => INodeExecutionData[];
 	$json: INodeExecutionData['json'];
 	$node: any;
@@ -2781,6 +2783,8 @@ export namespace WorkflowSettings {
 	export type SaveDataExecution = 'DEFAULT' | 'all' | 'none';
 }
 
+export type WorkflowSettingsBinaryMode = 'separate' | 'combined';
+
 export interface IWorkflowSettings {
 	timezone?: 'DEFAULT' | string;
 	errorWorkflow?: string;
@@ -2792,6 +2796,7 @@ export interface IWorkflowSettings {
 	saveExecutionProgress?: 'DEFAULT' | boolean;
 	executionTimeout?: number;
 	executionOrder?: 'v0' | 'v1';
+	binaryMode?: WorkflowSettingsBinaryMode;
 	timeSavedPerExecution?: number;
 	timeSavedMode?: 'fixed' | 'dynamic';
 	availableInMCP?: boolean;

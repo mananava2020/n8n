@@ -58,6 +58,13 @@ export class WorkflowDataProxy {
 
 	private timezone: string;
 
+	private returnExecutionData: <T extends INodeExecutionData | INodeExecutionData[]>(
+		data: T,
+		fullItem?: boolean,
+	) => T extends INodeExecutionData[]
+		? IDataObject[] | INodeExecutionData[]
+		: IDataObject | INodeExecutionData;
+
 	// TODO: Clean that up at some point and move all the options into an options object
 	constructor(
 		private workflow: Workflow,
@@ -87,6 +94,24 @@ export class WorkflowDataProxy {
 
 		this.timezone = workflow.settings?.timezone ?? getGlobalState().defaultTimezone;
 		Settings.defaultZone = this.timezone;
+
+		if (workflow.settings?.binaryMode === 'combined') {
+			this.returnExecutionData = ((
+				item: INodeExecutionData | INodeExecutionData[],
+				fullItem: boolean,
+			) => {
+				if (fullItem) {
+					return item;
+				}
+				if (Array.isArray(item)) {
+					return item.map((i) => i.json);
+				}
+				return item.json;
+			}) as typeof this.returnExecutionData;
+		} else {
+			this.returnExecutionData = ((item: INodeExecutionData | INodeExecutionData[]) =>
+				item) as typeof this.returnExecutionData;
+		}
 	}
 
 	/**
@@ -1057,9 +1082,12 @@ export class WorkflowDataProxy {
 		};
 
 		const base = {
-			$: (nodeName: string) => {
+			$: (nodeName?: string, resolveFullItem?: boolean) => {
 				if (!nodeName) {
-					throw createExpressionError('When calling $(), please specify a node');
+					nodeName = (that.prevNodeGetter() as { name: string }).name;
+					if (!nodeName) {
+						throw createExpressionError('When calling $(), please specify a node');
+					}
 				}
 
 				const referencedNode = that.workflow.getNode(nodeName);
@@ -1170,7 +1198,7 @@ export class WorkflowDataProxy {
 										);
 
 										if (pinnedData) {
-											return pinnedData[itemIndex];
+											return that.returnExecutionData(pinnedData[itemIndex], resolveFullItem);
 										}
 									}
 
@@ -1218,7 +1246,10 @@ export class WorkflowDataProxy {
 										that.executeData.source.main[pairedItem.input || 0] ??
 										that.executeData.source.main[0];
 
-									return getPairedItem(nodeName, sourceData, pairedItem, property);
+									return that.returnExecutionData(
+										getPairedItem(nodeName, sourceData, pairedItem, property),
+										resolveFullItem,
+									);
 								};
 
 								if (property === PAIRED_ITEM_METHOD.ITEM) {
@@ -1241,7 +1272,8 @@ export class WorkflowDataProxy {
 										branchIndex,
 										runIndex,
 									});
-									if (executionData[0]) return executionData[0];
+									if (executionData[0])
+										return that.returnExecutionData(executionData[0], resolveFullItem);
 									return undefined;
 								};
 							}
@@ -1261,7 +1293,10 @@ export class WorkflowDataProxy {
 									});
 									if (!executionData.length) return undefined;
 									if (executionData[executionData.length - 1]) {
-										return executionData[executionData.length - 1];
+										return that.returnExecutionData(
+											executionData[executionData.length - 1],
+											resolveFullItem,
+										);
 									}
 									return undefined;
 								};
@@ -1275,7 +1310,15 @@ export class WorkflowDataProxy {
 										that.workflow.getNodeConnectionIndexes(that.activeNodeName, nodeName)
 											?.sourceIndex ??
 										0;
-									return that.getNodeExecutionOrPinnedData({ nodeName, branchIndex, runIndex });
+
+									return that.returnExecutionData(
+										that.getNodeExecutionOrPinnedData({
+											nodeName,
+											branchIndex,
+											runIndex,
+										}),
+										resolveFullItem,
+									);
 								};
 							}
 							if (property === 'context') {
@@ -1313,7 +1356,7 @@ export class WorkflowDataProxy {
 					}
 
 					if (property === 'item') {
-						return that.connectionInputData[that.itemIndex];
+						return that.returnExecutionData(that.connectionInputData[that.itemIndex]);
 					}
 					if (property === 'first') {
 						return (...args: unknown[]) => {
@@ -1323,7 +1366,7 @@ export class WorkflowDataProxy {
 
 							const result = that.connectionInputData;
 							if (result[0]) {
-								return result[0];
+								return that.returnExecutionData(result[0]);
 							}
 							return undefined;
 						};
@@ -1336,7 +1379,7 @@ export class WorkflowDataProxy {
 
 							const result = that.connectionInputData;
 							if (result.length && result[result.length - 1]) {
-								return result[result.length - 1];
+								return that.returnExecutionData(result[result.length - 1]);
 							}
 							return undefined;
 						};
@@ -1345,7 +1388,7 @@ export class WorkflowDataProxy {
 						return () => {
 							const result = that.connectionInputData;
 							if (result.length) {
-								return result;
+								return that.returnExecutionData(result);
 							}
 							return [];
 						};
@@ -1405,29 +1448,35 @@ export class WorkflowDataProxy {
 					that.contextNodeName,
 				);
 			},
-			$item: (itemIndex: number, runIndex?: number) => {
-				const defaultReturnRunIndex = runIndex === undefined ? -1 : runIndex;
-				const dataProxy = new WorkflowDataProxy(
-					this.workflow,
-					this.runExecutionData,
-					this.runIndex,
-					itemIndex,
-					this.activeNodeName,
-					this.connectionInputData,
-					that.siblingParameters,
-					that.mode,
-					that.additionalKeys,
-					that.executeData,
-					defaultReturnRunIndex,
-					{},
-					that.contextNodeName,
-				);
-				return dataProxy.getDataProxy();
-			},
+			// this is legacy syntax that is not documented
+			// if workflow is in combined binary mode, will return same as the $json result
+			$item:
+				that.workflow.settings?.binaryMode === 'combined'
+					? {} // Placeholder
+					: (itemIndex: number, runIndex?: number) => {
+							const defaultReturnRunIndex = runIndex === undefined ? -1 : runIndex;
+							const dataProxy = new WorkflowDataProxy(
+								this.workflow,
+								this.runExecutionData,
+								this.runIndex,
+								itemIndex,
+								this.activeNodeName,
+								this.connectionInputData,
+								that.siblingParameters,
+								that.mode,
+								that.additionalKeys,
+								that.executeData,
+								defaultReturnRunIndex,
+								{},
+								that.contextNodeName,
+							);
+							return dataProxy.getDataProxy();
+						},
 			$fromAI: handleFromAi,
 			// Make sure mis-capitalized $fromAI is handled correctly even though we don't auto-complete it
 			$fromai: handleFromAi,
 			$fromAi: handleFromAi,
+			// this is a legacy syntax that is not documented
 			$items: (nodeName?: string, outputIndex?: number, runIndex?: number) => {
 				if (nodeName === undefined) {
 					nodeName = (that.prevNodeGetter() as { name: string }).name;
@@ -1487,7 +1536,13 @@ export class WorkflowDataProxy {
 			get(target, name, receiver) {
 				if (name === 'isProxy') return true;
 
-				if (['$data', '$json'].includes(name as string)) {
+				const JSON_ACCESS_KEYS = ['$data', '$json'];
+
+				if (that.workflow.settings?.binaryMode === 'combined') {
+					JSON_ACCESS_KEYS.push('$item');
+				}
+
+				if (JSON_ACCESS_KEYS.includes(name as string)) {
 					return that.nodeDataGetter(that.contextNodeName, true, throwOnMissingExecutionData)?.json;
 				}
 				if (name === '$binary') {
